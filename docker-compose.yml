@@ -8,6 +8,8 @@ services:
     environment:
       APP_ENV: lab
       APP_LOG_DIR: /var/log/devops-demo
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
     ports:
       - "8001:8000"
     volumes:
@@ -51,6 +53,48 @@ services:
     ports:
       - "9094:9093"
 
+  loki:
+    image: grafana/loki:3.5.1
+    command:
+      - "-config.file=/etc/loki/config.yml"
+    volumes:
+      - ./loki/config.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    ports:
+      - "3101:3100"
+
+  alloy:
+    image: grafana/alloy:v1.12.0
+    command:
+      - "run"
+      - "--server.http.listen-addr=0.0.0.0:12345"
+      - "/etc/alloy/config.alloy"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - app-logs:/var/log/devops-demo:ro
+    depends_on:
+      - app
+      - loki
+
+  tempo:
+    image: grafana/tempo:2.8.2
+    command:
+      - "-config.file=/etc/tempo/tempo.yml"
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "3201:3200"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.137.0
+    command:
+      - "--config=/etc/otelcol-contrib/config.yml"
+    volumes:
+      - ./otel-collector/config.yml:/etc/otelcol-contrib/config.yml:ro
+    depends_on:
+      - tempo
+
   grafana:
     image: grafana/grafana:12.2.0
     volumes:
@@ -62,7 +106,11 @@ services:
     depends_on:
       - prometheus
       - alertmanager
+      - loki
+      - tempo
 
 volumes:
   app-logs:
   prometheus-data:
+  loki-data:
+  tempo-data:
