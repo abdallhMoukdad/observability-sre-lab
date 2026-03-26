@@ -1,21 +1,55 @@
 services:
   app:
     build:
-      context: ../02-gitops-k8s-delivery/app
+      context: ./app
+      args:
+        BUILD_DATE: ${BUILD_DATE:-local}
+        VCS_REF: ${VCS_REF:-dev}
+    environment:
+      APP_ENV: lab
+      APP_LOG_DIR: /var/log/devops-demo
     ports:
-      - "8000:8000"
+      - "8001:8000"
+    volumes:
+      - app-logs:/var/log/devops-demo
+
+  load-generator:
+    image: curlimages/curl:8.13.0
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          curl -fsS "http://app:8000/api/orders?tenant=retail&mode=normal" > /dev/null || true
+          sleep 1
+        done
+    depends_on:
+      - app
 
   prometheus:
     image: prom/prometheus:v3.5.0
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts/app-alerts.yml:/etc/prometheus/app-alerts.yml:ro
+      - prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "9091:9090"
     depends_on:
       - app
+      - alertmanager
+
+  alertmanager:
+    image: quay.io/prometheus/alertmanager:v0.28.1
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9094:9093"
 
   grafana:
     image: grafana/grafana:12.2.0
@@ -24,6 +58,11 @@ services:
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3000:3000"
+      - "3001:3000"
     depends_on:
       - prometheus
+      - alertmanager
+
+volumes:
+  app-logs:
+  prometheus-data:

@@ -56,7 +56,7 @@
       },
       "targets": [
         {
-          "expr": "sum(up{job=\"devops-demo-app\"})",
+          "expr": "sum(up{job=\"storefront-app\"})",
           "refId": "A"
         }
       ],
