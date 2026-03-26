@@ -1,0 +1,10 @@
+groups:
+  - name: devops-demo
+    rules:
+      - alert: AppDown
+        expr: up{job="devops-demo-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: devops-demo app is unreachable

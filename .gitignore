@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.pyc
+dist/
+grafana-data/
+prometheus-data/
+loki-data/
+tempo-data/
