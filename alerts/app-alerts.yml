@@ -1,4 +1,15 @@
 groups:
+  - name: storefront-recording
+    rules:
+      - record: checkout_request_rate:sum_rate1m
+        expr: sum(rate(checkout_requests_total[1m]))
+      - record: checkout_error_ratio:5m
+        expr: sum(rate(checkout_requests_total{outcome="error"}[5m])) / clamp_min(sum(rate(checkout_requests_total[5m])), 0.001)
+      - record: checkout_latency_p95_seconds:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(checkout_duration_seconds_bucket[5m])))
+      - record: checkout_success_ratio:5m
+        expr: 1 - checkout_error_ratio:5m
+
   - name: storefront-service
     rules:
       - alert: AppDown
@@ -7,18 +18,37 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: storefront service is unreachable
+          summary: Storefront service is unreachable
+          description: Prometheus cannot scrape the application metrics endpoint.
+      - alert: ReadinessOverrideActive
+        expr: max_over_time(readiness_override_active[2m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Readiness override is active
+          description: The service has been forced into a not-ready state through the failure drill endpoint.
       - alert: HighCheckoutErrorRate
-        expr: sum(rate(checkout_requests_total{outcome="error"}[5m])) / sum(rate(checkout_requests_total[5m])) > 0.05
-        for: 5m
+        expr: checkout_error_ratio:5m > 0.05
+        for: 3m
         labels:
           severity: warning
         annotations:
-          summary: checkout error rate is above 5 percent
+          summary: Checkout error rate is above 5 percent
+          description: The rolling 5 minute checkout error ratio breached the warning threshold.
       - alert: HighCheckoutLatencyP95
-        expr: histogram_quantile(0.95, sum by (le) (rate(checkout_duration_seconds_bucket[5m]))) > 0.75
-        for: 10m
+        expr: checkout_latency_p95_seconds:5m > 0.75
+        for: 3m
         labels:
           severity: warning
         annotations:
-          summary: checkout p95 latency is above 750ms
+          summary: Checkout p95 latency is above 750ms
+          description: The rolling 5 minute p95 latency exceeded the target for interactive checkout traffic.
+      - alert: TelemetryPipelineDegraded
+        expr: min(up{job=~"alloy|otel-collector|loki|tempo"}) < 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Observability pipeline has a degraded component
+          description: One or more telemetry pipeline targets are failing their Prometheus health checks.
